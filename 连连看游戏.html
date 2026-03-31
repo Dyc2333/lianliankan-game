@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>连连看游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+        }
+
+        .info-panel {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 10px;
+        }
+
+        .info-item {
+            text-align: center;
+        }
+
+        .info-label {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .game-board {
+            display: grid;
+            gap: 5px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .tile {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(145deg, #f0f0f0, #e0e0e0);
+            border: 2px solid #ccc;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            user-select: none;
+        }
+
+        .tile:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .tile.selected {
+            background: linear-gradient(145deg, #ffeb3b, #fbc02d);
+            border-color: #f57f17;
+            transform: scale(1.1);
+        }
+
+        .tile.matched {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .tile.path {
+            background: linear-gradient(145deg, #4caf50, #45a049);
+            border-color: #2e7d32;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .btn {
+            padding: 12px 30px;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(245, 87, 108, 0.4);
+        }
+
+        .message {
+            text-align: center;
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #667eea;
+            min-height: 30px;
+            margin-top: 15px;
+        }
+
+        .win-animation {
+            animation: pulse 0.5s ease-in-out infinite alternate;
+        }
+
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+
+        .timer-bar {
+            width: 100%;
+            height: 10px;
+            background: #e0e0e0;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .timer-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4caf50, #8bc34a);
+            transition: width 1s linear;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🎮 连连看 🎮</h1>
+        
+        <div class="info-panel">
+            <div class="info-item">
+                <div class="info-label">剩余时间</div>
+                <div class="info-value" id="timer">300</div>
+            </div>
+            <div class="info-item">
+                <div class="info-label">分数</div>
+                <div class="info-value" id="score">0</div>
+            </div>
+            <div class="info-item">
+                <div class="info-label">步数</div>
+                <div class="info-value" id="steps">0</div>
+            </div>
+        </div>
+
+        <div class="timer-bar">
+            <div class="timer-fill" id="timerFill"></div>
+        </div>
+
+        <div class="game-board" id="gameBoard"></div>
+
+        <div class="message" id="message"></div>
+
+        <div class="controls">
+            <button class="btn btn-primary" onclick="restartGame()">🔄 重新开始</button>
+            <button class="btn btn-secondary" onclick="shuffleBoard()">🔀 重新排列</button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏配置
+        const ROWS = 8;
+        const COLS = 10;
+        const TOTAL_TIME = 300; // 5 分钟
+        
+        // 图标集合（使用 emoji）
+        const ICONS = [
+            '🍎', '🍊', '🍋', '🍌', '🍉', 
+            '🍇', '🍓', '🫐', '🍈', '🍒',
+            '🍑', '🥭', '🍍', '🥥', '🥝',
+            '⭐', '🌟', '✨', '💫', '🌙',
+            '☀️', '🌈', '⛅', '🌤️', '🌥️'
+        ];
+
+        let board = [];
+        let selectedTile = null;
+        let score = 0;
+        let steps = 0;
+        let timeLeft = TOTAL_TIME;
+        let timerInterval = null;
+        let isProcessing = false;
+
+        // 初始化游戏
+        function initGame() {
+            score = 0;
+            steps = 0;
+            timeLeft = TOTAL_TIME;
+            selectedTile = null;
+            isProcessing = false;
+            
+            updateDisplay();
+            createBoard();
+            startTimer();
+            showMessage('点击两个相同的图标进行消除！');
+        }
+
+        // 创建游戏棋盘
+        function createBoard() {
+            const boardEl = document.getElementById('gameBoard');
+            boardEl.innerHTML = '';
+            boardEl.style.gridTemplateColumns = `repeat(${COLS}, 60px)`;
+            
+            // 计算需要的图标对数
+            const totalTiles = ROWS * COLS;
+            const pairsNeeded = totalTiles / 2;
+            
+            // 生成图标对
+            let tiles = [];
+            for (let i = 0; i < pairsNeeded; i++) {
+                const icon = ICONS[i % ICONS.length];
+                tiles.push(icon, icon);
+            }
+            
+            // 打乱顺序
+            tiles = shuffleArray(tiles);
+            
+            // 创建棋盘数据
+            board = [];
+            for (let row = 0; row < ROWS; row++) {
+                const rowData = [];
+                for (let col = 0; col < COLS; col++) {
+                    rowData.push({
+                        icon: tiles[row * COLS + col],
+                        row: row,
+                        col: col,
+                        matched: false
+                    });
+                }
+                board.push(rowData);
+            }
+            
+            // 渲染棋盘
+            renderBoard();
+        }
+
+        // 渲染棋盘
+        function renderBoard() {
+            const boardEl = document.getElementById('gameBoard');
+            boardEl.innerHTML = '';
+            
+            for (let row = 0; row < ROWS; row++) {
+                for (let col = 0; col < COLS; col++) {
+                    const tile = board[row][col];
+                    const tileEl = document.createElement('div');
+                    tileEl.className = 'tile';
+                    tileEl.dataset.row = row;
+                    tileEl.dataset.col = col;
+                    
+                    if (tile.matched) {
+                        tileEl.classList.add('matched');
+                    } else if (selectedTile && selectedTile.row === row && selectedTile.col === col) {
+                        tileEl.classList.add('selected');
+                    } else {
+                        tileEl.textContent = tile.icon;
+                    }
+                    
+                    tileEl.addEventListener('click', () => handleTileClick(row, col));
+                    boardEl.appendChild(tileEl);
+                }
+            }
+        }
+
+        // 处理点击事件
+        function handleTileClick(row, col) {
+            if (isProcessing || board[row][col].matched) return;
+            
+            const clickedTile = board[row][col];
+            
+            // 如果没有选中，则选中当前方块
+            if (!selectedTile) {
+                selectedTile = clickedTile;
+                showMessage('请选择第二个图标');
+                renderBoard();
+                return;
+            }
+            
+            // 如果点击的是同一个方块，取消选中
+            if (selectedTile.row === row && selectedTile.col === col) {
+                selectedTile = null;
+                showMessage('点击两个相同的图标进行消除');
+                renderBoard();
+                return;
+            }
+            
+            // 检查是否可以连接
+            if (selectedTile.icon === clickedTile.icon) {
+                const path = findPath(selectedTile, clickedTile);
+                if (path) {
+                    // 消除成功
+                    eliminateTiles(selectedTile, clickedTile, path);
+                    selectedTile = null;
+                    checkWin();
+                } else {
+                    showMessage('这两个图标无法连接哦！');
+                    selectedTile = clickedTile;
+                }
+            } else {
+                    showMessage('图标不相同，请选择相同的图标');
+                    selectedTile = clickedTile;
+            }
+            
+            renderBoard();
+        }
+
+        // 消除方块
+        function eliminateTiles(tile1, tile2, path) {
+            tile1.matched = true;
+            tile2.matched = true;
+            score += 10;
+            steps++;
+            updateDisplay();
+            showMessage('🎉 消除成功！+10 分');
+            
+            // 显示路径动画
+            showPathAnimation(path);
+        }
+
+        // 显示路径动画
+        function showPathAnimation(path) {
+            const boardEl = document.getElementById('gameBoard');
+            const tiles = boardEl.querySelectorAll('.tile');
+            
+            path.forEach(point => {
+                const index = point.row * COLS + point.col;
+                tiles[index].classList.add('path');
+            });
+            
+            setTimeout(() => {
+                tiles.forEach(tile => tile.classList.remove('path'));
+                renderBoard();
+            }, 300);
+        }
+
+        // 查找路径（连连看核心算法）
+        function findPath(tile1, tile2) {
+            // 直接连接（0 转弯）
+            if (canConnectDirectly(tile1, tile2)) {
+                return [tile1, tile2];
+            }
+            
+            // 1 转弯连接
+            const oneTurn = findOneTurnPath(tile1, tile2);
+            if (oneTurn) return oneTurn;
+            
+            // 2 转弯连接
+            const twoTurn = findTwoTurnPath(tile1, tile2);
+            if (twoTurn) return twoTurn;
+            
+            return null;
+        }
+
+        // 检查是否可以直线连接
+        function canConnectDirectly(tile1, tile2) {
+            // 同一行
+            if (tile1.row === tile2.col) {
+                const minCol = Math.min(tile1.col, tile2.col);
+                const maxCol = Math.max(tile1.col, tile2.col);
+                for (let col = minCol + 1; col < maxCol; col++) {
+                    if (board[tile1.row][col].matched) continue;
+                    if (board[tile1.row][col].icon !== '') return false;
+                }
+                return true;
+            }
+            
+            // 同一列
+            if (tile1.col === tile2.col) {
+                const minRow = Math.min(tile1.row, tile2.row);
+                const maxRow = Math.max(tile1.row, tile2.row);
+                for (let row = minRow + 1; row < maxRow; row++) {
+                    if (board[row][tile1.col].matched) continue;
+                    if (board[row][tile1.col].icon !== '') return false;
+                }
+                return true;
+            }
+            
+            return false;
+        }
+
+        // 检查直线是否通畅
+        function isLineClear(r1, c1, r2, c2) {
+            if (r1 === r2) {
+                const minCol = Math.min(c1, c2);
+                const maxCol = Math.max(c1, c2);
+                for (let col = minCol + 1; col < maxCol; col++) {
+                    if (!board[r1][col].matched) return false;
+                }
+                return true;
+            } else if (c1 === c2) {
+                const minRow = Math.min(r1, r2);
+                const maxRow = Math.max(r1, r2);
+                for (let row = minRow + 1; row < maxRow; row++) {
+                    if (!board[row][c1].matched) return false;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        // 查找 1 转弯路径
+        function findOneTurnPath(tile1, tile2) {
+            // 尝试通过一个拐点连接
+            // 拐点 1：(tile1.row, tile2.col)
+            const corner1 = { row: tile1.row, col: tile2.col };
+            if (isValidCorner(corner1) && 
+                isLineClear(tile1.row, tile1.col, corner1.row, corner1.col) &&
+                isLineClear(corner1.row, corner1.col, tile2.row, tile2.col)) {
+                return [tile1, corner1, tile2];
+            }
+            
+            // 拐点 2：(tile2.row, tile1.col)
+            const corner2 = { row: tile2.row, col: tile1.col };
+            if (isValidCorner(corner2) && 
+                isLineClear(tile1.row, tile1.col, corner2.row, corner2.col) &&
+                isLineClear(corner2.row, corner2.col, tile2.row, tile2.col)) {
+                return [tile1, corner2, tile2];
+            }
+            
+            return null;
+        }
+
+        // 查找 2 转弯路径
+        function findTwoTurnPath(tile1, tile2) {
+            // 扫描所有可能的中间点
+            for (let row = 0; row < ROWS; row++) {
+                for (let col = 0; col < COLS; col++) {
+                    if (board[row][col].matched || 
+                        (row === tile1.row && col === tile1.col) ||
+                        (row === tile2.row && col === tile2.col)) {
+                        continue;
+                    }
+                    
+                    const mid = { row, col };
+                    // 检查 tile1 -> mid -> tile2 是否构成 2 转弯
+                    if (isLineClear(tile1.row, tile1.col, mid.row, mid.col)) {
+                        const cornerPath = findOneTurnPath(mid, tile2);
+                        if (cornerPath && cornerPath.length === 3) {
+                            return [tile1, mid, ...cornerPath.slice(1)];
+                        }
+                    }
+                }
+            }
+            
+            return null;
+        }
+
+        // 检查拐点是否有效
+        function isValidCorner(corner) {
+            return corner.row >= 0 && corner.row < ROWS &&
+                   corner.col >= 0 && corner.col < COLS &&
+                   board[corner.row][corner.col].matched;
+        }
+
+        // 检查是否胜利
+        function checkWin() {
+            const remaining = board.flat().filter(t => !t.matched).length;
+            if (remaining === 0) {
+                showMessage(`🏆 恭喜获胜！最终得分：${score} 分！`);
+                stopTimer();
+                document.getElementById('message').classList.add('win-animation');
+            }
+        }
+
+        // 重新排列棋盘
+        function shuffleBoard() {
+            if (isProcessing) return;
+            
+            const unmatchedTiles = [];
+            for (let row = 0; row < ROWS; row++) {
+                for (let col = 0; col < COLS; col++) {
+                    if (!board[row][col].matched) {
+                        unmatchedTiles.push(board[row][col].icon);
+                    }
+                }
+            }
+            
+            unmatchedTiles = shuffleArray(unmatchedTiles);
+            let index = 0;
+            for (let row = 0; row < ROWS; row++) {
+                for (let col = 0; col < COLS; col++) {
+                    if (!board[row][col].matched) {
+                        board[row][col].icon = unmatchedTiles[index++];
+                    }
+                }
+            }
+            
+            selectedTile = null;
+            showMessage('已重新排列！');
+            renderBoard();
+        }
+
+        // 重新开始游戏
+        function restartGame() {
+            stopTimer();
+            initGame();
+        }
+
+        // 开始计时器
+        function startTimer() {
+            stopTimer();
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateDisplay();
+                
+                if (timeLeft <= 0) {
+                    showMessage('⏰ 时间到！游戏结束！');
+                    stopTimer();
+                }
+            }, 1000);
+        }
+
+        // 停止计时器
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        // 更新显示
+        function updateDisplay() {
+            document.getElementById('timer').textContent = timeLeft;
+            document.getElementById('score').textContent = score;
+            document.getElementById('steps').textContent = steps;
+            
+            const percentage = (timeLeft / TOTAL_TIME) * 100;
+            document.getElementById('timerFill').style.width = `${percentage}%`;
+            
+            if (percentage < 30) {
+                document.getElementById('timerFill').style.background = '#f44336';
+            } else if (percentage < 60) {
+                document.getElementById('timerFill').style.background = '#ff9800';
+            } else {
+                document.getElementById('timerFill').style.background = 'linear-gradient(90deg, #4caf50, #8bc34a)';
+            }
+        }
+
+        // 显示消息
+        function showMessage(msg) {
+            document.getElementById('message').textContent = msg;
+            document.getElementById('message').classList.remove('win-animation');
+        }
+
+        // 打乱数组
+        function shuffleArray(array) {
+            const shuffled = [...array];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return shuffled;
+        }
+
+        // 页面加载完成后初始化游戏
+        window.onload = initGame;
+    </script>
+</body>
+</html>
